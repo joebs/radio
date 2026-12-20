@@ -49,6 +49,7 @@ jobs:
                   applicationId 'il.joe.radio'
                   minSdk 28
                   targetSdk 34
+                  manifestPlaceholders = [redirectSchemeName: 'joeradio', redirectHostName: 'callback']
                   versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
                   versionName "2.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
               }
@@ -76,6 +77,7 @@ jobs:
               implementation 'com.google.guava:guava:33.2.1-android'
               implementation files('libs/spotify-app-remote-release-0.8.0.aar')
               implementation 'com.google.code.gson:gson:2.10.1'
+              implementation 'com.spotify.android:auth:2.1.0'
           }
           RADIO_EOF
           mkdir -p "$(dirname 'app/gradle.properties')"
@@ -256,6 +258,9 @@ jobs:
           import com.spotify.android.appremote.api.error.OfflineModeException;
           import com.spotify.android.appremote.api.error.UserNotAuthorizedException;
           import com.spotify.protocol.client.Subscription;
+          import com.spotify.sdk.android.auth.AuthorizationClient;
+          import com.spotify.sdk.android.auth.AuthorizationRequest;
+          import com.spotify.sdk.android.auth.AuthorizationResponse;
           import com.spotify.protocol.types.Image;
           import com.spotify.protocol.types.ImageUri;
           import com.spotify.protocol.types.ListItem;
@@ -567,6 +572,7 @@ jobs:
 
               private SpotifyAppRemote spotify;
               private boolean spConnecting;
+              private boolean retriedAuth;
               private Runnable afterConnect;
               private boolean mixMode;
               private boolean expectTrackChange;
@@ -763,7 +769,7 @@ jobs:
                   setupCard.setVisibility(clientId().isEmpty() ? View.VISIBLE : View.GONE);
               }
 
-              private void setSpStatus(String s) { if (spStatus != null) spStatus.setText(s); }
+              private void setSpStatus(String s) { if (spStatus != null) spStatus.setText(s == null || s.isEmpty() ? "" : "  ·  " + s); }
 
               private void ensureSpotify(Runnable then) {
                   if (clientId().isEmpty()) { setupDialog(); return; }
@@ -775,6 +781,65 @@ jobs:
                       return;
                   }
                   spConnecting = true;
+                  if (!prefs.getBoolean("sp_authed", false)) { startSpotifyAuth(); return; }
+                  connectRemote();
+              }
+
+              static final int REQ_SPOTIFY_AUTH = 4242;
+
+              /** שלב 1: אישור חד-פעמי דרך ספריית ההתחברות הרשמית של ספוטיפיי */
+              private void startSpotifyAuth() {
+                  setSpStatus("מבקש אישור מספוטיפיי…");
+                  AuthorizationRequest req = new AuthorizationRequest.Builder(clientId(), AuthorizationResponse.Type.TOKEN, REDIRECT_URI)
+                          .setScopes(new String[]{"app-remote-control", "user-read-recently-played", "user-read-playback-state", "playlist-read-private"})
+                          .build();
+                  try {
+                      AuthorizationClient.openLoginActivity(this, REQ_SPOTIFY_AUTH, req);
+                  } catch (Exception e) {
+                      spConnecting = false;
+                      setSpStatus("לא מחובר");
+                      showSpotifyError(e);
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode != REQ_SPOTIFY_AUTH) return;
+                  AuthorizationResponse r = AuthorizationClient.getResponse(resultCode, data);
+                  if (r.getType() == AuthorizationResponse.Type.TOKEN) {
+                      prefs.edit().putBoolean("sp_authed", true)
+                              .putString("sp_token", r.getAccessToken())
+                              .putLong("sp_token_exp", System.currentTimeMillis() + r.getExpiresIn() * 1000L)
+                              .apply();
+                      connectRemote();
+                  } else {
+                      spConnecting = false;
+                      afterConnect = null;
+                      setSpStatus("לא מחובר");
+                      String err = r.getType() == AuthorizationResponse.Type.ERROR ? r.getError() : "האישור בוטל";
+                      new AlertDialog.Builder(this)
+                              .setTitle("ספוטיפיי לא אישר")
+                              .setMessage(explainAuthError(err) + "\n\n" + err)
+                              .setPositiveButton("נסה שוב", (d, w) -> ensureSpotify(null))
+                              .setNeutralButton("הגדרות חיבור", (d, w) -> setupDialog())
+                              .setNegativeButton("סגור", null)
+                              .show();
+                  }
+              }
+
+              private String explainAuthError(String err) {
+                  String e = err == null ? "" : err.toUpperCase();
+                  if (e.contains("INVALID_CLIENT")) return "ה-Client ID לא נכון, או שה-Redirect URI באתר של ספוטיפיי לא זהה בדיוק ל-joeradio://callback.";
+                  if (e.contains("REDIRECT")) return "ה-Redirect URI באתר של ספוטיפיי צריך להיות בדיוק joeradio://callback.";
+                  if (e.contains("FINGERPRINT") || e.contains("PACKAGE") || e.contains("SIGNATURE")) return "שם החבילה או טביעת האצבע באתר של ספוטיפיי לא תואמים.";
+                  if (e.contains("USER") || e.contains("NOT_REGISTERED") || e.contains("DEVELOPER")) return "החשבון שלך לא רשום באפליקציה באתר של ספוטיפיי. הוסף אותו בלשונית User Management.";
+                  return "ספוטיפיי החזיר שגיאה בזמן האישור.";
+              }
+
+              /** שלב 2: חיבור לנגן של ספוטיפיי שרץ ברקע */
+              private void connectRemote() {
+                  spConnecting = true;
                   setSpStatus("מתחבר…");
                   ConnectionParams p = new ConnectionParams.Builder(clientId())
                           .setRedirectUri(REDIRECT_URI)
@@ -784,6 +849,7 @@ jobs:
                       @Override public void onConnected(SpotifyAppRemote remote) {
                           runOnUiThread(() -> {
                               spConnecting = false;
+                              retriedAuth = false;
                               spotify = remote;
                               setSpStatus("מחובר");
                               psSub = spotify.getPlayerApi().subscribeToPlayerState();
@@ -799,8 +865,19 @@ jobs:
                           runOnUiThread(() -> {
                               spConnecting = false;
                               spotify = null;
+                              setSpStatus("לא מחובר");
+                              String m = t == null || t.getMessage() == null ? "" : t.getMessage();
+                              boolean authIssue = t instanceof UserNotAuthorizedException || t instanceof AuthenticationFailedException || m.contains("not delivered on time");
+                              if (authIssue && !retriedAuth) {
+                                  // ננסה פעם אחת לאשר מחדש דרך ספריית ההתחברות ואז להתחבר שוב
+                                  retriedAuth = true;
+                                  prefs.edit().putBoolean("sp_authed", false).apply();
+                                  spConnecting = true;
+                                  startSpotifyAuth();
+                                  return;
+                              }
+                              retriedAuth = false;
                               afterConnect = null;
-                              setSpStatus("");
                               showSpotifyError(t);
                           });
                       }
@@ -819,8 +896,9 @@ jobs:
                   new AlertDialog.Builder(this)
                           .setTitle("ספוטיפיי")
                           .setMessage(msg + detail)
-                          .setPositiveButton("הבנתי", null)
+                          .setPositiveButton("נסה שוב", (d, w) -> { prefs.edit().putBoolean("sp_authed", false).apply(); ensureSpotify(null); })
                           .setNeutralButton("הגדרות חיבור", (d, w) -> setupDialog())
+                          .setNegativeButton("סגור", null)
                           .show();
               }
 
@@ -1032,14 +1110,14 @@ jobs:
                           .setPositiveButton("התחבר", (d, w) -> {
                               String id = input.getText().toString().trim().replaceAll("\\s", "");
                               if (id.length() < 20) { Toast.makeText(this, "ה-Client ID נראה קצר מדי", Toast.LENGTH_LONG).show(); return; }
-                              prefs.edit().putString("sp_client_id", id).apply();
+                              prefs.edit().putString("sp_client_id", id).putBoolean("sp_authed", false).apply();
                               updateSetupCard();
                               if (spotify != null) { SpotifyAppRemote.disconnect(spotify); spotify = null; }
                               ensureSpotify(null);
                           })
                           .setNegativeButton("ביטול", null);
                   if (!clientId().isEmpty()) b.setNeutralButton("נתק", (d, w) -> {
-                      prefs.edit().remove("sp_client_id").apply();
+                      prefs.edit().remove("sp_client_id").putBoolean("sp_authed", false).apply();
                       if (psSub != null) psSub.cancel();
                       if (spotify != null) SpotifyAppRemote.disconnect(spotify);
                       spotify = null;
