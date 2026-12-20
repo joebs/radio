@@ -702,6 +702,16 @@ jobs:
                       if (spState.isPaused) { stopRadioForSpotify(); spotify.getPlayerApi().resume(); }
                       else spotify.getPlayerApi().pause();
                   });
+                  SkipButton miniPrev = new SkipButton(this, 1);
+                  miniPrev.setContentDescription("השיר הקודם");
+                  miniPrev.setOnClickListener(v -> {
+                      if (!spOk()) return;
+                      expectTrackChange = true; // במיקס: חזרה אחורה לא מחליפה זמר
+                      spotify.getPlayerApi().skipPrevious();
+                  });
+                  LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(dp(42), dp(42));
+                  plp2.setMarginEnd(dp(8));
+                  miniBar.addView(miniPrev, plp2);
                   miniBar.addView(miniPlay, new LinearLayout.LayoutParams(dp(44), dp(44)));
                   SkipButton miniNext = new SkipButton(this, -1);
                   miniNext.setContentDescription("השיר הבא");
