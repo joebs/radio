@@ -191,6 +191,7 @@ jobs:
           import android.app.PendingIntent;
           import android.content.ComponentName;
           import android.content.Context;
+          import android.content.ActivityNotFoundException;
           import android.content.Intent;
           import android.content.SharedPreferences;
           import android.graphics.Bitmap;
@@ -210,6 +211,7 @@ jobs:
           import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
+          import android.net.Uri;
           import android.text.InputType;
           import android.util.DisplayMetrics;
           import android.view.Gravity;
@@ -417,7 +419,7 @@ jobs:
 
                   // --- עטיפת התחנה ---
                   DisplayMetrics dm = getResources().getDisplayMetrics();
-                  int artSize = Math.min((int) (dm.widthPixels * 0.80f), dp(360));
+                  int artSize = Math.min((int) (dm.widthPixels * 0.68f), dp(300));
                   artView = new ArtView(this);
                   artView.setLayoutParams(new LinearLayout.LayoutParams(artSize, artSize));
                   artView.setContentDescription("לחיצה ארוכה לעדכון קישור השידור");
@@ -508,7 +510,188 @@ jobs:
                       chips[i] = chip;
                   }
                   col.addView(stations, new LinearLayout.LayoutParams(-1, -2));
+
+                  // --- ספוטיפיי ---
+                  LinearLayout spLabel = new LinearLayout(this);
+                  spLabel.setGravity(Gravity.CENTER_VERTICAL);
+                  spLabel.setPadding(dp(4), dp(18), dp(4), dp(10));
+                  View dot = new View(this);
+                  GradientDrawable dg = new GradientDrawable();
+                  dg.setShape(GradientDrawable.OVAL);
+                  dg.setColor(SPOTIFY_GREEN);
+                  dot.setBackground(dg);
+                  LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(8), dp(8));
+                  dlp.setMarginEnd(dp(8));
+                  spLabel.addView(dot, dlp);
+                  TextView spt = text("מהספוטיפיי שלך", 13, MUTED, "sans-serif-medium", Typeface.NORMAL);
+                  spt.setLetterSpacing(0.04f);
+                  spLabel.addView(spt);
+                  col.addView(spLabel, new LinearLayout.LayoutParams(-1, -2));
+
+                  LinearLayout sp = new LinearLayout(this);
+                  sp.setOrientation(LinearLayout.HORIZONTAL);
+                  for (int k = 0; k < 2; k++) {
+                      final int idx = k;
+                      LinearLayout card = new LinearLayout(this);
+                      card.setOrientation(LinearLayout.HORIZONTAL);
+                      card.setGravity(Gravity.CENTER_VERTICAL);
+                      card.setPadding(dp(10), dp(10), dp(12), dp(10));
+                      GradientDrawable g = new GradientDrawable();
+                      g.setCornerRadius(dp(18));
+                      g.setColor(0x0DFFFFFF);
+                      g.setStroke(dp(1), 0x1AFFFFFF);
+                      card.setBackground(g);
+                      ImageView thumb = new ImageView(this);
+                      thumb.setImageBitmap(k == 0 ? makeBadge(0xFF2F7FD6, 0xFF0B3C82, "Ελ") : makeBadge(0xFFE65A8C, 0xFF7B2C8F, "MIX"));
+                      card.addView(thumb, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                      LinearLayout tx = new LinearLayout(this);
+                      tx.setOrientation(LinearLayout.VERTICAL);
+                      tx.setPaddingRelative(dp(10), 0, 0, 0);
+                      TextView n = text(k == 0 ? "טברנה יוונית" : "מיקס זמרים", 15, TEXT, "sans-serif-medium", Typeface.NORMAL);
+                      n.setSingleLine(true);
+                      tx.addView(n);
+                      TextView sub = text(k == 0 ? "קלאסיקות יווניות" : "עומר · אושר · אייל · אודיה · בן", 12, MUTED, "sans-serif", Typeface.NORMAL);
+                      sub.setSingleLine(true);
+                      sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                      sub.setPadding(0, dp(4), 0, 0);
+                      tx.addView(sub);
+                      if (k == 1) mixSub = sub;
+                      card.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+                      card.setOnClickListener(v -> {
+                          v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(80).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()).start();
+                          if (idx == 0) playTaverna(); else playMix();
+                      });
+                      card.setOnLongClickListener(v -> { if (idx == 0) editTavernaLink(); else Toast.makeText(this, "כל לחיצה מגרילה זמר אחר מהחמישה", Toast.LENGTH_SHORT).show(); return true; });
+                      LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+                      if (k == 0) clp.setMarginEnd(dp(10));
+                      sp.addView(card, clp);
+                  }
+                  col.addView(sp, new LinearLayout.LayoutParams(-1, -2));
                   return root;
+              }
+
+              // ======================================================================
+              // ספוטיפיי
+              // ======================================================================
+              static final int SPOTIFY_GREEN = 0xFF1DB954;
+              static final String TAVERNA_DEFAULT = "spotify:playlist:54XY2geLkXWE6Gb4sklzXK";
+              static final String[] MIX_NAMES = {"עומר אדם", "אושר כהן", "אייל גולן", "אודיה", "בן צור"};
+              static final String[] MIX_IDS = {
+                      "1IAEef07H0fd9aA8aUHUlL", // Omer Adam
+                      "2LUB7PhWK2j2obgSTeD3GN", // Osher Cohen
+                      "54jZWpivOTllo1afYNSx5U", // Eyal Golan
+                      "28jEBK1RysfSUBHFofFflA", // Odeya
+                      "13Bny64Z0lG2BQFHhrMTPb"  // Ben Zur
+              };
+              private TextView mixSub;
+              private int lastMix = -1;
+              private final java.util.Random rnd = new java.util.Random();
+
+              private void playTaverna() {
+                  String uri = prefs.getString("taverna_uri", TAVERNA_DEFAULT);
+                  openSpotify(uri, "טברנה יוונית");
+              }
+
+              private void playMix() {
+                  int i;
+                  do { i = rnd.nextInt(MIX_IDS.length); } while (i == lastMix && MIX_IDS.length > 1);
+                  lastMix = i;
+                  if (mixSub != null) {
+                      mixSub.setText("● עכשיו: " + MIX_NAMES[i]);
+                      mixSub.setTextColor(SPOTIFY_GREEN);
+                  }
+                  openSpotify("spotify:artist:" + MIX_IDS[i], MIX_NAMES[i]);
+              }
+
+              /** פותח את ספוטיפיי ומבקש להתחיל לנגן. עוצר קודם את הרדיו. */
+              private void openSpotify(String uri, String label) {
+                  if (controller != null && isRunning()) controller.stop();
+                  Intent play = new Intent(Intent.ACTION_VIEW, Uri.parse(uri + ":play"));
+                  play.setPackage("com.spotify.music");
+                  play.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  try {
+                      startActivity(play);
+                      Toast.makeText(this, "פותח בספוטיפיי: " + label, Toast.LENGTH_SHORT).show();
+                      return;
+                  } catch (ActivityNotFoundException ignored) { }
+                  String web = "https://open.spotify.com/" + uri.replace("spotify:", "").replace(':', '/');
+                  try {
+                      startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      Toast.makeText(this, "ספוטיפיי לא מותקן, פותח בדפדפן", Toast.LENGTH_LONG).show();
+                  } catch (ActivityNotFoundException e) {
+                      Toast.makeText(this, "לא נמצאה דרך לפתוח את ספוטיפיי", Toast.LENGTH_LONG).show();
+                  }
+              }
+
+              /** הופך קישור ששותף מספוטיפיי (open.spotify.com/...) ל-spotify:type:id */
+              static String toSpotifyUri(String in) {
+                  if (in == null) return null;
+                  String s = in.trim();
+                  if (s.startsWith("spotify:")) return s;
+                  int q = s.indexOf('?');
+                  if (q >= 0) s = s.substring(0, q);
+                  int h = s.indexOf("open.spotify.com/");
+                  if (h < 0) return null;
+                  String[] parts = s.substring(h + "open.spotify.com/".length()).split("/");
+                  int k = 0;
+                  if (parts.length > 0 && parts[0].startsWith("intl-")) k = 1;
+                  if (parts.length < k + 2) return null;
+                  return "spotify:" + parts[k] + ":" + parts[k + 1];
+              }
+
+              private void editTavernaLink() {
+                  EditText input = new EditText(this);
+                  input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+                  input.setHint("https://open.spotify.com/playlist/…");
+                  input.setText(prefs.getString("taverna_uri", ""));
+                  input.setTextDirection(View.TEXT_DIRECTION_LTR);
+                  FrameLayout box = new FrameLayout(this);
+                  box.setPadding(dp(20), dp(8), dp(20), 0);
+                  box.addView(input);
+                  new AlertDialog.Builder(this)
+                          .setTitle("פלייליסט לטברנה יוונית")
+                          .setMessage("בספוטיפיי: ⋯ ← שיתוף ← העתקת קישור, והדבק כאן")
+                          .setView(box)
+                          .setPositiveButton("שמור", (d, w) -> {
+                              String u = toSpotifyUri(input.getText().toString());
+                              if (u == null) { Toast.makeText(this, "זה לא קישור של ספוטיפיי", Toast.LENGTH_LONG).show(); return; }
+                              prefs.edit().putString("taverna_uri", u).apply();
+                              Toast.makeText(this, "הפלייליסט נשמר", Toast.LENGTH_SHORT).show();
+                          })
+                          .setNeutralButton("ברירת מחדל", (d, w) -> {
+                              prefs.edit().remove("taverna_uri").apply();
+                              Toast.makeText(this, "חזר לפלייליסט המקורי", Toast.LENGTH_SHORT).show();
+                          })
+                          .setNegativeButton("ביטול", null)
+                          .show();
+              }
+
+              private Bitmap makeBadge(int c1, int c2, String mark) {
+                  int size = 256;
+                  Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                  Canvas c = new Canvas(out);
+                  Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  float r = size / 2f;
+                  p.setShader(new LinearGradient(0, 0, size, size, c1, c2, Shader.TileMode.CLAMP));
+                  c.drawCircle(r, r, r, p);
+                  p.setShader(null);
+                  p.setStyle(Paint.Style.STROKE);
+                  p.setStrokeWidth(size * 0.012f);
+                  p.setColor(0x30FFFFFF);
+                  c.drawCircle(r, r, r * 0.78f, p);
+                  p.setStyle(Paint.Style.FILL);
+                  p.setColor(Color.WHITE);
+                  p.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+                  p.setTextAlign(Paint.Align.CENTER);
+                  p.setTextSize(size * (mark.length() > 2 ? 0.24f : 0.34f));
+                  Paint.FontMetrics fm = p.getFontMetrics();
+                  c.drawText(mark, r, r - (fm.ascent + fm.descent) / 2f, p);
+                  // תג ספוטיפיי ירוק קטן
+                  p.setColor(0xFF0A0E16);
+                  c.drawCircle(size * 0.82f, size * 0.82f, size * 0.16f, p);
+                  p.setColor(SPOTIFY_GREEN);
+                  c.drawCircle(size * 0.82f, size * 0.82f, size * 0.12f, p);
+                  return out;
               }
 
               // ======================================================================
