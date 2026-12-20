@@ -417,13 +417,9 @@ jobs:
                   col.setOrientation(LinearLayout.VERTICAL);
                   col.setGravity(Gravity.CENTER_HORIZONTAL);
                   col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                  android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-                  scroll.setFillViewport(true);
-                  scroll.setVerticalScrollBarEnabled(false);
-                  scroll.addView(col, new FrameLayout.LayoutParams(-1, -2));
-                  root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+                  root.addView(col, new FrameLayout.LayoutParams(-1, -1));
                   root.setOnApplyWindowInsetsListener((v, ins) -> {
-                      col.setPadding(dp(20), ins.getSystemWindowInsetTop() + dp(10), dp(20), ins.getSystemWindowInsetBottom() + dp(18));
+                      col.setPadding(dp(20), ins.getSystemWindowInsetTop() + dp(10), dp(20), ins.getSystemWindowInsetBottom() + dp(12));
                       return ins;
                   });
 
@@ -451,29 +447,25 @@ jobs:
                   mlp.setMarginStart(dp(6));
                   header.addView(more, mlp);
                   more.setOnClickListener(this::showMenu);
-                  col.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
-
-                  col.addView(space(dp(8), 1f));
+                  col.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
 
                   // --- עטיפת התחנה ---
-                  DisplayMetrics dm = getResources().getDisplayMetrics();
-                  int artSize = Math.min((int) (dm.widthPixels * 0.68f), dp(300));
                   artView = new ArtView(this);
-                  artView.setLayoutParams(new LinearLayout.LayoutParams(artSize, artSize));
+                  artView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f)); // ממלא את כל המקום שנשאר, ומצטייר כעיגול במרכז
                   artView.setContentDescription("לחיצה ארוכה לעדכון קישור השידור");
                   artView.setOnLongClickListener(v -> { editUrl(selected); return true; });
                   col.addView(artView);
 
-                  col.addView(space(dp(14), 0f));
+                  col.addView(space(dp(6), 0f));
 
-                  nameView = text("", 30, TEXT, "sans-serif", Typeface.BOLD);
+                  nameView = text("", 26, TEXT, "sans-serif", Typeface.BOLD);
                   nameView.setGravity(Gravity.CENTER);
                   col.addView(nameView);
-                  col.addView(space(dp(6), 0f));
+                  col.addView(space(dp(4), 0f));
                   subView = text("", 15, MUTED, "sans-serif", Typeface.NORMAL);
                   subView.setGravity(Gravity.CENTER);
                   col.addView(subView);
-                  col.addView(space(dp(14), 0f));
+                  col.addView(space(dp(8), 0f));
 
                   LinearLayout statusRow = new LinearLayout(this);
                   statusRow.setGravity(Gravity.CENTER);
@@ -491,7 +483,7 @@ jobs:
                   sleepView.setVisibility(View.GONE);
                   col.addView(sleepView);
 
-                  col.addView(space(dp(8), 1f));
+                  col.addView(space(dp(14), 0f));
 
                   // --- כפתורי שליטה ---
                   LinearLayout controls = new LinearLayout(this);
@@ -506,15 +498,15 @@ jobs:
                   playBtn = new PlayButton(this);
                   playBtn.setContentDescription("הפעל או עצור");
                   playBtn.setOnClickListener(v -> togglePlay());
-                  controls.addView(prev, new LinearLayout.LayoutParams(dp(60), dp(60)));
-                  LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(104), dp(104));
+                  controls.addView(prev, new LinearLayout.LayoutParams(dp(52), dp(52)));
+                  LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(84), dp(84));
                   plp.leftMargin = dp(30);
                   plp.rightMargin = dp(30);
                   controls.addView(playBtn, plp);
-                  controls.addView(next, new LinearLayout.LayoutParams(dp(60), dp(60)));
+                  controls.addView(next, new LinearLayout.LayoutParams(dp(52), dp(52)));
                   col.addView(controls);
 
-                  col.addView(space(dp(26), 0f));
+                  col.addView(space(dp(16), 0f));
 
                   // --- בחירת תחנה ---
                   LinearLayout stations = new LinearLayout(this);
@@ -524,10 +516,10 @@ jobs:
                       LinearLayout chip = new LinearLayout(this);
                       chip.setOrientation(LinearLayout.HORIZONTAL);
                       chip.setGravity(Gravity.CENTER_VERTICAL);
-                      chip.setPadding(dp(10), dp(10), dp(12), dp(10));
+                      chip.setPadding(dp(8), dp(8), dp(10), dp(8));
                       ImageView thumb = new ImageView(this);
                       thumb.setImageBitmap(arts[i]);
-                      chip.addView(thumb, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                      chip.addView(thumb, new LinearLayout.LayoutParams(dp(38), dp(38)));
                       LinearLayout tx = new LinearLayout(this);
                       tx.setOrientation(LinearLayout.VERTICAL);
                       tx.setPaddingRelative(dp(10), 0, 0, 0);
@@ -595,7 +587,7 @@ jobs:
               private void buildSpotifySection(LinearLayout col) {
                   LinearLayout head = new LinearLayout(this);
                   head.setGravity(Gravity.CENTER_VERTICAL);
-                  head.setPadding(dp(4), dp(22), dp(0), dp(10));
+                  head.setPadding(dp(4), dp(12), dp(0), dp(6));
                   View dot = new View(this);
                   GradientDrawable dg = new GradientDrawable();
                   dg.setShape(GradientDrawable.OVAL);
@@ -675,7 +667,7 @@ jobs:
                   miniBar = new LinearLayout(this);
                   miniBar.setOrientation(LinearLayout.HORIZONTAL);
                   miniBar.setGravity(Gravity.CENTER_VERTICAL);
-                  miniBar.setPadding(dp(10), dp(10), dp(10), dp(10));
+                  miniBar.setPadding(dp(8), dp(6), dp(8), dp(6));
                   GradientDrawable mg = new GradientDrawable();
                   mg.setCornerRadius(dp(18));
                   mg.setColor(0x1FFFFFFF);
@@ -687,7 +679,7 @@ jobs:
                   cg.setColor(0x33FFFFFF);
                   miniCover.setBackground(cg);
                   miniCover.setClipToOutline(true);
-                  miniBar.addView(miniCover, new LinearLayout.LayoutParams(dp(48), dp(48)));
+                  miniBar.addView(miniCover, new LinearLayout.LayoutParams(dp(40), dp(40)));
                   LinearLayout mt = new LinearLayout(this);
                   mt.setOrientation(LinearLayout.VERTICAL);
                   mt.setPaddingRelative(dp(12), 0, dp(8), 0);
@@ -710,7 +702,7 @@ jobs:
                       if (spState.isPaused) { stopRadioForSpotify(); spotify.getPlayerApi().resume(); }
                       else spotify.getPlayerApi().pause();
                   });
-                  miniBar.addView(miniPlay, new LinearLayout.LayoutParams(dp(50), dp(50)));
+                  miniBar.addView(miniPlay, new LinearLayout.LayoutParams(dp(44), dp(44)));
                   SkipButton miniNext = new SkipButton(this, -1);
                   miniNext.setContentDescription("השיר הבא");
                   miniNext.setOnClickListener(v -> {
@@ -722,7 +714,7 @@ jobs:
                   miniBar.addView(miniNext, nlp);
                   miniBar.setVisibility(View.GONE);
                   LinearLayout.LayoutParams mblp = new LinearLayout.LayoutParams(-1, -2);
-                  mblp.topMargin = dp(14);
+                  mblp.topMargin = dp(10);
                   col.addView(miniBar, mblp);
 
                   updateSetupCard();
@@ -737,7 +729,7 @@ jobs:
               private LinearLayout makeTile(String title, String sub, Bitmap placeholder, ImageView[] coverOut) {
                   LinearLayout t = new LinearLayout(this);
                   t.setOrientation(LinearLayout.VERTICAL);
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(118), -2);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(86), -2);
                   lp.setMarginEnd(dp(12));
                   t.setLayoutParams(lp);
                   ImageView cover = new ImageView(this);
@@ -748,11 +740,11 @@ jobs:
                   cover.setBackground(cg);
                   cover.setClipToOutline(true);
                   cover.setImageBitmap(placeholder);
-                  t.addView(cover, new LinearLayout.LayoutParams(dp(118), dp(118)));
-                  TextView n = text(title, 13, TEXT, "sans-serif-medium", Typeface.NORMAL);
-                  n.setMaxLines(2);
+                  t.addView(cover, new LinearLayout.LayoutParams(dp(86), dp(86)));
+                  TextView n = text(title, 12, TEXT, "sans-serif-medium", Typeface.NORMAL);
+                  n.setSingleLine(true);
                   n.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                  n.setPadding(dp(2), dp(8), dp(2), 0);
+                  n.setPadding(dp(2), dp(6), dp(2), 0);
                   t.addView(n);
                   TextView s = text(sub, 11, MUTED, "sans-serif", Typeface.NORMAL);
                   s.setSingleLine(true);
