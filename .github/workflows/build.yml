@@ -288,9 +288,9 @@ jobs:
               static final int[] ACCENTS = {0xFFF2A03D, 0xFF3F7DFF};
 
               // ---------- צבעים ----------
-              static final int BG = 0xFF0B0C0E;
+              static final int BG = 0xFF0A1324;
               static final int TEXT = 0xFFF4F6FA;
-              static final int MUTED = 0xFF9A9FA8;
+              static final int MUTED = 0xFF8E9AB2;
               static final int DANGER = 0xFFFF6B6B;
               static final int LIVE_RED = 0xFFE5484D;
 
@@ -413,9 +413,9 @@ jobs:
 
               private View buildUi() {
                   FrameLayout root = new FrameLayout(this);
-                  // שחור מתכתי: שיפוע אלכסוני עם ברק עדין, מרקם מוברש, וזוהר עדין בצבע התחנה
+                  // כחול כהה: שיפוע אלכסוני עם ברק עדין, מרקם מוברש, וזוהר עדין בצבע התחנה
                   bgDrawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                          new int[]{0xFF2A2D32, 0xFF141518, 0xFF0B0C0E, 0xFF1A1C20, 0xFF0D0E10});
+                          new int[]{0xFF1D2C48, 0xFF101B31, 0xFF0A1324, 0xFF14213B, 0xFF0B1428});
                   glowDrawable = new GradientDrawable();
                   glowDrawable.setGradientType(GradientDrawable.RADIAL_GRADIENT);
                   glowDrawable.setGradientCenter(0.5f, 0.28f);
@@ -634,7 +634,7 @@ jobs:
                   setupCard.setPadding(dp(14), dp(14), dp(14), dp(14));
                   GradientDrawable sg = new GradientDrawable();
                   sg.setCornerRadius(dp(18));
-                  sg.setColors(new int[]{0xFF1E2A22, 0xFF16191A});
+                  sg.setColors(new int[]{0xFF183331, 0xFF14213A});
                   sg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
                   sg.setStroke(dp(1), 0x551DB954);
                   setupCard.setBackground(sg);
@@ -1266,7 +1266,7 @@ jobs:
 
               /** כרטיס בגימור גרפיט: שיפוע אנכי עדין וקו מתאר דק */
               private GradientDrawable metalCard(float radiusDp, int strokeColor, float strokeDp) {
-                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF26292E, 0xFF1A1C20, 0xFF16171A});
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1F2C45, 0xFF172338, 0xFF131D30});
                   g.setCornerRadius(dp(radiusDp));
                   g.setStroke(Math.max(1, dp(strokeDp)), strokeColor);
                   return g;
@@ -1976,7 +1976,7 @@ jobs:
                       float cx = getWidth() / 2f, cy = getHeight() / 2f;
                       float r = Math.min(cx, cy);
                       p.setStyle(Paint.Style.FILL);
-                      p.setShader(new LinearGradient(cx, cy - r, cx, cy + r, 0xFF3A3D43, 0xFF1B1D21, Shader.TileMode.CLAMP));
+                      p.setShader(new LinearGradient(cx, cy - r, cx, cy + r, 0xFF33456A, 0xFF1A2640, Shader.TileMode.CLAMP));
                       c.drawCircle(cx, cy, r, p);
                       p.setShader(null);
                       p.setStyle(Paint.Style.STROKE);
