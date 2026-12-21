@@ -90,6 +90,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
               <uses-permission android:name="android.permission.WAKE_LOCK" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -366,6 +367,7 @@ jobs:
                       }
                   }, getMainExecutor());
                   handler.post(tick);
+                  refreshWeather(false);
                   if (!clientId().isEmpty() && !spOk() && !spConnecting) ensureSpotify(null);
               }
 
@@ -448,6 +450,10 @@ jobs:
                   header.addView(more, mlp);
                   more.setOnClickListener(this::showMenu);
                   col.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
+                  LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
+                  wlp.topMargin = dp(4);
+                  wlp.bottomMargin = dp(6);
+                  col.addView(buildWeatherStrip(), wlp);
 
                   // --- עטיפת התחנה ---
                   artView = new ArtView(this);
@@ -1600,6 +1606,313 @@ jobs:
                           rf.set(cx - ar, cy - ar, cx + ar, cy + ar);
                           c.drawArc(rf, spin, 80, false, p);
                           p.setStyle(Paint.Style.FILL);
+                      }
+                  }
+              }
+
+              // ======================================================================
+              // מזג אוויר: הטמפרטורה בצהריים + מה ללבוש (Open-Meteo, בלי מפתח)
+              // ======================================================================
+              static final int REQ_LOCATION = 5151;
+              private LinearLayout weatherStrip;
+              private WeatherIcon weatherIcon;
+              private TextView weatherLine1, weatherLine2, weatherCity;
+              private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor();
+              private boolean weatherLoading;
+
+              private View buildWeatherStrip() {
+                  weatherStrip = new LinearLayout(this);
+                  weatherStrip.setOrientation(LinearLayout.HORIZONTAL);
+                  weatherStrip.setGravity(Gravity.CENTER_VERTICAL);
+                  weatherStrip.setPadding(dp(12), dp(8), dp(14), dp(8));
+                  GradientDrawable g = new GradientDrawable();
+                  g.setCornerRadius(dp(16));
+                  g.setColor(0x14FFFFFF);
+                  g.setStroke(dp(1), 0x14FFFFFF);
+                  weatherStrip.setBackground(g);
+                  weatherIcon = new WeatherIcon(this);
+                  weatherStrip.addView(weatherIcon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                  LinearLayout tx = new LinearLayout(this);
+                  tx.setOrientation(LinearLayout.VERTICAL);
+                  tx.setPaddingRelative(dp(12), 0, dp(8), 0);
+                  weatherLine1 = text("טוען תחזית…", 15, TEXT, "sans-serif-medium", Typeface.NORMAL);
+                  weatherLine1.setSingleLine(true);
+                  weatherLine1.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  tx.addView(weatherLine1);
+                  weatherLine2 = text("", 13, MUTED, "sans-serif", Typeface.NORMAL);
+                  weatherLine2.setSingleLine(true);
+                  weatherLine2.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  weatherLine2.setPadding(0, dp(4), 0, 0);
+                  tx.addView(weatherLine2);
+                  weatherStrip.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+                  weatherCity = text("", 11, MUTED, "sans-serif", Typeface.NORMAL);
+                  weatherStrip.addView(weatherCity);
+                  weatherStrip.setOnClickListener(v -> showWeatherDetails());
+                  weatherStrip.setContentDescription("תחזית לצהריים ומה ללבוש. לחיצה לפרטים");
+                  renderWeather();
+                  return weatherStrip;
+              }
+
+              private void refreshWeather(boolean force) {
+                  long age = System.currentTimeMillis() - prefs.getLong("wx_time", 0);
+                  if (!force && age < 30 * 60 * 1000L && prefs.contains("wx_json")) { renderWeather(); return; }
+                  boolean granted = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                  if (!granted && !prefs.getBoolean("wx_asked", false)) {
+                      prefs.edit().putBoolean("wx_asked", true).apply();
+                      requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+                      return;
+                  }
+                  if (granted) locateThenFetch(); else fetchWeather(32.0853, 34.7818, "תל אביב");
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+                  super.onRequestPermissionsResult(requestCode, permissions, results);
+                  if (requestCode != REQ_LOCATION) return;
+                  if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) locateThenFetch();
+                  else fetchWeather(32.0853, 34.7818, "תל אביב");
+              }
+
+              @SuppressWarnings("MissingPermission")
+              private void locateThenFetch() {
+                  android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+                  android.location.Location best = null;
+                  try {
+                      for (String pr : lm.getProviders(true)) {
+                          android.location.Location l = lm.getLastKnownLocation(pr);
+                          if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                      }
+                  } catch (SecurityException ignored) { }
+                  boolean fresh = best != null && System.currentTimeMillis() - best.getTime() < 3 * 60 * 60 * 1000L;
+                  if (fresh) { fetchWeather(best.getLatitude(), best.getLongitude(), null); return; }
+                  final android.location.Location fallback = best;
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      try {
+                          lm.getCurrentLocation(android.location.LocationManager.NETWORK_PROVIDER, null, getMainExecutor(), loc -> {
+                              android.location.Location use = loc != null ? loc : fallback;
+                              if (use != null) fetchWeather(use.getLatitude(), use.getLongitude(), null);
+                              else fetchWeather(32.0853, 34.7818, "תל אביב");
+                          });
+                          return;
+                      } catch (Exception ignored) { }
+                  }
+                  if (fallback != null) fetchWeather(fallback.getLatitude(), fallback.getLongitude(), null);
+                  else fetchWeather(32.0853, 34.7818, "תל אביב");
+              }
+
+              private void fetchWeather(double lat, double lon, String fixedCity) {
+                  if (weatherLoading) return;
+                  weatherLoading = true;
+                  io.execute(() -> {
+                      String city = fixedCity;
+                      try {
+                          if (city == null) {
+                              try {
+                                  android.location.Geocoder gc = new android.location.Geocoder(this, new java.util.Locale("he"));
+                                  @SuppressWarnings("deprecation")
+                                  java.util.List<android.location.Address> a = gc.getFromLocation(lat, lon, 1);
+                                  if (a != null && !a.isEmpty()) {
+                                      city = a.get(0).getLocality();
+                                      if (city == null) city = a.get(0).getSubAdminArea();
+                                  }
+                              } catch (Exception ignored) { }
+                          }
+                          String url = String.format(java.util.Locale.US,
+                                  "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+                                          + "&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m"
+                                          + "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2", lat, lon);
+                          java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                          c.setConnectTimeout(10000);
+                          c.setReadTimeout(10000);
+                          java.io.InputStream in = c.getInputStream();
+                          java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                          byte[] buf = new byte[8192];
+                          int n;
+                          while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                          in.close();
+                          String json = bo.toString("UTF-8");
+                          new org.json.JSONObject(json); // בדיקה שזה JSON תקין
+                          final String cityF = city == null ? "" : city;
+                          runOnUiThread(() -> {
+                              weatherLoading = false;
+                              prefs.edit().putString("wx_json", json).putString("wx_city", cityF)
+                                      .putLong("wx_time", System.currentTimeMillis()).apply();
+                              renderWeather();
+                          });
+                      } catch (Exception e) {
+                          runOnUiThread(() -> {
+                              weatherLoading = false;
+                              if (!prefs.contains("wx_json")) {
+                                  weatherLine1.setText("אין תחזית כרגע");
+                                  weatherLine2.setText("בדוק חיבור לאינטרנט ולחץ כאן לנסות שוב");
+                              }
+                          });
+                      }
+                  });
+              }
+
+              /** מחזיר את נתוני 12:00 של היום, או של מחר אם כבר אחרי 14:00 */
+              private static class Noon {
+                  boolean tomorrow; double temp, feels, wind, max, min; int rain, code;
+              }
+
+              private Noon readNoon() {
+                  try {
+                      org.json.JSONObject o = new org.json.JSONObject(prefs.getString("wx_json", ""));
+                      org.json.JSONObject h = o.getJSONObject("hourly");
+                      org.json.JSONArray times = h.getJSONArray("time");
+                      java.util.Calendar now = java.util.Calendar.getInstance();
+                      java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+                      String todayStr = df.format(now.getTime());
+                      java.util.Calendar tm = (java.util.Calendar) now.clone();
+                      tm.add(java.util.Calendar.DAY_OF_MONTH, 1);
+                      String wanted = (now.get(java.util.Calendar.HOUR_OF_DAY) >= 14 ? df.format(tm.getTime()) : todayStr) + "T12:00";
+                      int dayIdx = -1, firstNoon = -1;
+                      for (int i = 0; i < times.length(); i++) {
+                          String t = times.getString(i);
+                          if (t.equals(wanted)) { dayIdx = i; break; }
+                          if (firstNoon < 0 && t.endsWith("T12:00")) firstNoon = i;
+                      }
+                      if (dayIdx < 0) dayIdx = firstNoon;
+                      if (dayIdx < 0) return null;
+                      Noon n = new Noon();
+                      n.tomorrow = !times.getString(dayIdx).startsWith(todayStr);
+                      n.temp = h.getJSONArray("temperature_2m").getDouble(dayIdx);
+                      n.feels = h.getJSONArray("apparent_temperature").getDouble(dayIdx);
+                      n.rain = h.getJSONArray("precipitation_probability").optInt(dayIdx, 0);
+                      n.code = h.getJSONArray("weather_code").getInt(dayIdx);
+                      n.wind = h.getJSONArray("wind_speed_10m").getDouble(dayIdx);
+                      org.json.JSONObject d = o.getJSONObject("daily");
+                      int di = n.tomorrow ? 1 : 0;
+                      n.max = d.getJSONArray("temperature_2m_max").getDouble(di);
+                      n.min = d.getJSONArray("temperature_2m_min").getDouble(di);
+                      return n;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              static String conditionText(int code) {
+                  if (code == 0) return "בהיר";
+                  if (code <= 2) return "מעונן חלקית";
+                  if (code == 3) return "מעונן";
+                  if (code == 45 || code == 48) return "ערפל";
+                  if (code >= 51 && code <= 57) return "טפטוף";
+                  if (code >= 61 && code <= 67) return "גשם";
+                  if (code >= 71 && code <= 77) return "שלג";
+                  if (code >= 80 && code <= 82) return "ממטרים";
+                  if (code == 85 || code == 86) return "ממטרי שלג";
+                  if (code >= 95) return "סופות רעמים";
+                  return "";
+              }
+
+              static boolean isWet(int code) { return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95; }
+
+              /** המלצת לבוש קצרה לפי הטמפרטורה המורגשת, סיכוי לגשם ורוח */
+              static String clothing(Noon n, boolean longForm) {
+                  double f = n.feels;
+                  String base;
+                  if (f >= 30) base = longForm ? "חם מאוד: חולצה קצרה ומכנסיים קצרים מבד נושם, כובע ומים" : "קצר וקליל, כובע ומים";
+                  else if (f >= 25) base = longForm ? "חם: חולצה קצרה ומכנסיים קלים" : "חולצה קצרה ומכנס קל";
+                  else if (f >= 20) base = longForm ? "נעים: חולצה קצרה, ושכבה דקה לבוקר ולערב" : "חולצה קצרה + שכבה דקה לערב";
+                  else if (f >= 16) base = longForm ? "קריר: שרוולים ארוכים או סווטשירט קל" : "שרוול ארוך או סווטשירט קל";
+                  else if (f >= 12) base = longForm ? "קר: סווטשירט או ג'קט קל, ומכנסיים ארוכים" : "סווטשירט או ג'קט קל";
+                  else if (f >= 8) base = longForm ? "קר מאוד: מעיל, ושכבה חמה מתחת" : "מעיל ושכבה חמה";
+                  else base = longForm ? "קפוא: מעיל חם, צעיף וכפפות" : "מעיל חם, צעיף וכפפות";
+                  StringBuilder sb = new StringBuilder(base);
+                  if (n.rain >= 40 || isWet(n.code)) sb.append(longForm ? ". צפוי גשם, קח מטריה או מעיל גשם" : " · מטריה");
+                  if (n.wind >= 30) sb.append(longForm ? ". רוח חזקה, עדיף ג'קט שסוגר רוח" : " · ג'קט נגד רוח");
+                  if (longForm && n.max - n.min >= 9) sb.append(". הפרש גדול בין בוקר לצהריים, כדאי ללבוש שכבות");
+                  return sb.toString();
+              }
+
+              private void renderWeather() {
+                  if (weatherLine1 == null) return;
+                  Noon n = readNoon();
+                  if (n == null) return;
+                  String when = n.tomorrow ? "מחר בצהריים" : "בצהריים";
+                  String cond = conditionText(n.code);
+                  weatherLine1.setText(when + " " + Math.round(n.temp) + "°" + (cond.isEmpty() ? "" : " · " + cond));
+                  weatherLine2.setText("ללבוש: " + clothing(n, false));
+                  weatherCity.setText(prefs.getString("wx_city", ""));
+                  weatherIcon.setKind(n.code);
+              }
+
+              private void showWeatherDetails() {
+                  Noon n = readNoon();
+                  if (n == null) { refreshWeather(true); return; }
+                  String city = prefs.getString("wx_city", "");
+                  String upd = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(new java.util.Date(prefs.getLong("wx_time", 0)));
+                  String msg = "טמפרטורה ב-12:00: " + Math.round(n.temp) + "°\n"
+                          + "מורגש כמו: " + Math.round(n.feels) + "°\n"
+                          + "טווח היום: " + Math.round(n.min) + "° עד " + Math.round(n.max) + "°\n"
+                          + "סיכוי לגשם: " + n.rain + "%\n"
+                          + "רוח: " + Math.round(n.wind) + " קמ\"ש\n\n"
+                          + "מה ללבוש: " + clothing(n, true) + ".\n\n"
+                          + (city.isEmpty() ? "" : city + " · ") + "עודכן ב-" + upd;
+                  new AlertDialog.Builder(this)
+                          .setTitle((n.tomorrow ? "מחר בצהריים" : "היום בצהריים") + (conditionText(n.code).isEmpty() ? "" : " · " + conditionText(n.code)))
+                          .setMessage(msg)
+                          .setPositiveButton("סגור", null)
+                          .setNeutralButton("רענן", (d, w) -> refreshWeather(true))
+                          .show();
+              }
+
+              /** אייקון מזג אוויר מצויר: שמש, שמש ועננים, ענן, גשם או שלג */
+              static class WeatherIcon extends View {
+                  private int code = 0;
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                  WeatherIcon(Context c) { super(c); }
+
+                  void setKind(int c) { code = c; invalidate(); }
+
+                  private void cloud(Canvas c, float cx, float cy, float s, int color) {
+                      p.setStyle(Paint.Style.FILL);
+                      p.setColor(color);
+                      c.drawCircle(cx - s * 0.35f, cy + s * 0.05f, s * 0.32f, p);
+                      c.drawCircle(cx + s * 0.05f, cy - s * 0.12f, s * 0.42f, p);
+                      c.drawCircle(cx + s * 0.45f, cy + s * 0.08f, s * 0.28f, p);
+                      c.drawRoundRect(new RectF(cx - s * 0.67f, cy + s * 0.05f, cx + s * 0.73f, cy + s * 0.37f), s * 0.16f, s * 0.16f, p);
+                  }
+
+                  private void sun(Canvas c, float cx, float cy, float r) {
+                      p.setStyle(Paint.Style.FILL);
+                      p.setColor(0xFFFFC44D);
+                      c.drawCircle(cx, cy, r, p);
+                      p.setStyle(Paint.Style.STROKE);
+                      p.setStrokeWidth(r * 0.22f);
+                      p.setStrokeCap(Paint.Cap.ROUND);
+                      for (int i = 0; i < 8; i++) {
+                          double a = Math.PI / 4 * i;
+                          c.drawLine(cx + (float) Math.cos(a) * r * 1.4f, cy + (float) Math.sin(a) * r * 1.4f,
+                                  cx + (float) Math.cos(a) * r * 1.85f, cy + (float) Math.sin(a) * r * 1.85f, p);
+                      }
+                      p.setStyle(Paint.Style.FILL);
+                  }
+
+                  @Override protected void onDraw(@NonNull Canvas c) {
+                      float w = getWidth(), h = getHeight(), s = Math.min(w, h);
+                      float cx = w / 2f, cy = h / 2f;
+                      boolean wet = isWet(code), snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
+                      if (code == 0) { sun(c, cx, cy, s * 0.22f); return; }
+                      if (code <= 2) {
+                          sun(c, cx - s * 0.12f, cy - s * 0.12f, s * 0.17f);
+                          cloud(c, cx + s * 0.06f, cy + s * 0.08f, s * 0.42f, 0xFFE8ECF3);
+                          return;
+                      }
+                      cloud(c, cx, cy - (wet || snow ? s * 0.1f : 0), s * 0.46f, 0xFFC9D1DE);
+                      if (wet) {
+                          p.setColor(0xFF6FA8FF);
+                          p.setStrokeWidth(s * 0.06f);
+                          p.setStrokeCap(Paint.Cap.ROUND);
+                          for (int i = -1; i <= 1; i++) {
+                              float x = cx + i * s * 0.2f;
+                              c.drawLine(x, cy + s * 0.25f, x - s * 0.06f, cy + s * 0.42f, p);
+                          }
+                      } else if (snow) {
+                          p.setColor(Color.WHITE);
+                          for (int i = -1; i <= 1; i++) c.drawCircle(cx + i * s * 0.2f, cy + s * 0.34f, s * 0.05f, p);
                       }
                   }
               }
