@@ -288,9 +288,9 @@ jobs:
               static final int[] ACCENTS = {0xFFF2A03D, 0xFF3F7DFF};
 
               // ---------- צבעים ----------
-              static final int BG = 0xFF0A0E16;
+              static final int BG = 0xFF0B0C0E;
               static final int TEXT = 0xFFF4F6FA;
-              static final int MUTED = 0xFF8D96A8;
+              static final int MUTED = 0xFF9A9FA8;
               static final int DANGER = 0xFFFF6B6B;
               static final int LIVE_RED = 0xFFE5484D;
 
@@ -305,6 +305,7 @@ jobs:
               private int bgAccent;
 
               private GradientDrawable bgDrawable;
+              private GradientDrawable glowDrawable;
               private ArtView artView;
               private PlayButton playBtn;
               private EqView eqView;
@@ -412,8 +413,17 @@ jobs:
 
               private View buildUi() {
                   FrameLayout root = new FrameLayout(this);
-                  bgDrawable = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{BG, BG, BG});
-                  root.setBackground(bgDrawable);
+                  // שחור מתכתי: שיפוע אלכסוני עם ברק עדין, מרקם מוברש, וזוהר עדין בצבע התחנה
+                  bgDrawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                          new int[]{0xFF2A2D32, 0xFF141518, 0xFF0B0C0E, 0xFF1A1C20, 0xFF0D0E10});
+                  glowDrawable = new GradientDrawable();
+                  glowDrawable.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+                  glowDrawable.setGradientCenter(0.5f, 0.28f);
+                  glowDrawable.setGradientRadius(getResources().getDisplayMetrics().widthPixels * 0.9f);
+                  glowDrawable.setColors(new int[]{0x00000000, 0x00000000});
+                  android.graphics.drawable.BitmapDrawable brushed = new android.graphics.drawable.BitmapDrawable(getResources(), makeBrushedTexture());
+                  brushed.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+                  root.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{bgDrawable, glowDrawable, brushed}));
 
                   LinearLayout col = new LinearLayout(this);
                   col.setOrientation(LinearLayout.VERTICAL);
@@ -624,7 +634,8 @@ jobs:
                   setupCard.setPadding(dp(14), dp(14), dp(14), dp(14));
                   GradientDrawable sg = new GradientDrawable();
                   sg.setCornerRadius(dp(18));
-                  sg.setColor(0x141DB954);
+                  sg.setColors(new int[]{0xFF1E2A22, 0xFF16191A});
+                  sg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
                   sg.setStroke(dp(1), 0x551DB954);
                   setupCard.setBackground(sg);
                   LinearLayout st = new LinearLayout(this);
@@ -675,10 +686,7 @@ jobs:
                   miniBar.setOrientation(LinearLayout.HORIZONTAL);
                   miniBar.setGravity(Gravity.CENTER_VERTICAL);
                   miniBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-                  GradientDrawable mg = new GradientDrawable();
-                  mg.setCornerRadius(dp(18));
-                  mg.setColor(0x1FFFFFFF);
-                  miniBar.setBackground(mg);
+                  miniBar.setBackground(metalCard(18, 0x2E1DB954, 1f));
                   miniCover = new ImageView(this);
                   miniCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
                   GradientDrawable cg = new GradientDrawable();
@@ -1253,7 +1261,33 @@ jobs:
               }
 
               private void paintBg(int accent) {
-                  bgDrawable.setColors(new int[]{blend(accent, BG, 0.42f), blend(accent, BG, 0.12f), BG});
+                  glowDrawable.setColors(new int[]{(accent & 0x00FFFFFF) | 0x2E000000, (accent & 0x00FFFFFF) | 0x0A000000, 0x00000000});
+              }
+
+              /** כרטיס בגימור גרפיט: שיפוע אנכי עדין וקו מתאר דק */
+              private GradientDrawable metalCard(float radiusDp, int strokeColor, float strokeDp) {
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF26292E, 0xFF1A1C20, 0xFF16171A});
+                  g.setCornerRadius(dp(radiusDp));
+                  g.setStroke(Math.max(1, dp(strokeDp)), strokeColor);
+                  return g;
+              }
+
+              /** מרקם מתכת מוברשת: קווים אופקיים דקים בשקיפות נמוכה מאוד */
+              private Bitmap makeBrushedTexture() {
+                  int w = 256, h = 256;
+                  Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                  Canvas c = new Canvas(b);
+                  Paint p = new Paint();
+                  java.util.Random r = new java.util.Random(14);
+                  for (int y = 0; y < h; y++) {
+                      int a = 3 + r.nextInt(7);
+                      p.setColor(r.nextBoolean() ? Color.argb(a, 255, 255, 255) : Color.argb(a + 4, 0, 0, 0));
+                      float x0 = r.nextInt(w), len = 40 + r.nextInt(220);
+                      c.drawLine(x0 - len, y, x0 + len, y, p);
+                      c.drawLine(x0 - len + w, y, x0 + len + w, y, p);
+                      c.drawLine(x0 - len - w, y, x0 + len - w, y, p);
+                  }
+                  return b;
               }
 
               static int blend(int c, int base, float amount) {
@@ -1336,11 +1370,7 @@ jobs:
                   for (int i = 0; i < 2; i++) {
                       boolean isSel = i == selected;
                       boolean live = anyRunning && IDS[i].equals(cur);
-                      GradientDrawable g = new GradientDrawable();
-                      g.setCornerRadius(dp(18));
-                      g.setColor(isSel ? 0x1FFFFFFF : 0x0DFFFFFF);
-                      g.setStroke(dp(isSel ? 1.5f : 1f), isSel ? ACCENTS[i] : 0x1AFFFFFF);
-                      chips[i].setBackground(g);
+                      chips[i].setBackground(metalCard(18, isSel ? ACCENTS[i] : 0x24FFFFFF, isSel ? 1.5f : 1f));
                       chipSubs[i].setText(live ? "● מנגן עכשיו" : SUBS[i]);
                       chipSubs[i].setTextColor(live ? ACCENTS[i] : MUTED);
                   }
@@ -1640,9 +1670,7 @@ jobs:
                   weatherStrip.setPadding(dp(12), dp(8), dp(14), dp(8));
                   GradientDrawable g = new GradientDrawable();
                   g.setCornerRadius(dp(16));
-                  g.setColor(0x14FFFFFF);
-                  g.setStroke(dp(1), 0x14FFFFFF);
-                  weatherStrip.setBackground(g);
+                  weatherStrip.setBackground(metalCard(16, 0x24FFFFFF, 1f));
                   weatherIcon = new WeatherIcon(this);
                   weatherStrip.addView(weatherIcon, new LinearLayout.LayoutParams(dp(34), dp(34)));
                   LinearLayout tx = new LinearLayout(this);
@@ -1948,8 +1976,14 @@ jobs:
                       float cx = getWidth() / 2f, cy = getHeight() / 2f;
                       float r = Math.min(cx, cy);
                       p.setStyle(Paint.Style.FILL);
-                      p.setColor(0x1AFFFFFF);
+                      p.setShader(new LinearGradient(cx, cy - r, cx, cy + r, 0xFF3A3D43, 0xFF1B1D21, Shader.TileMode.CLAMP));
                       c.drawCircle(cx, cy, r, p);
+                      p.setShader(null);
+                      p.setStyle(Paint.Style.STROKE);
+                      p.setStrokeWidth(Math.max(1f, r * 0.04f));
+                      p.setColor(0x33FFFFFF);
+                      c.drawCircle(cx, cy, r - p.getStrokeWidth() / 2f, p);
+                      p.setStyle(Paint.Style.FILL);
                       p.setColor(TEXT);
                       float s = r * 0.30f;
                       tri.reset();
