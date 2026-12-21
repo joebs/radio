@@ -368,7 +368,7 @@ jobs:
                   }, getMainExecutor());
                   handler.post(tick);
                   refreshWeather(false);
-                  if (!clientId().isEmpty() && !spOk() && !spConnecting) ensureSpotify(null);
+                  if (!clientId().isEmpty() && !spOk() && !spConnecting) { silentConnect = true; ensureSpotify(null); }
               }
 
               @Override
@@ -571,6 +571,7 @@ jobs:
               private SpotifyAppRemote spotify;
               private boolean spConnecting;
               private boolean retriedAuth;
+              private boolean silentConnect;
               private Runnable afterConnect;
               private boolean mixMode;
               private boolean expectTrackChange;
@@ -858,6 +859,7 @@ jobs:
                           runOnUiThread(() -> {
                               spConnecting = false;
                               retriedAuth = false;
+                              silentConnect = false;
                               spotify = remote;
                               setSpStatus("מחובר");
                               psSub = spotify.getPlayerApi().subscribeToPlayerState();
@@ -871,8 +873,16 @@ jobs:
 
                       @Override public void onFailure(Throwable t) {
                           runOnUiThread(() -> {
+                              boolean wasConnected = spotify != null;
+                              boolean userAsked = afterConnect != null;
                               spConnecting = false;
                               spotify = null;
+                              if (wasConnected) {
+                                  // החיבור היה תקין ונותק (למשל כשהאפליקציה ברקע). לא מציגים שגיאה, מתחברים מחדש בשקט.
+                                  setSpStatus("מתחבר מחדש…");
+                                  handler.postDelayed(() -> { if (!spOk() && !spConnecting && !isFinishing()) connectRemote(); }, 2000);
+                                  return;
+                              }
                               setSpStatus("לא מחובר");
                               String m = t == null || t.getMessage() == null ? "" : t.getMessage();
                               boolean authIssue = t instanceof UserNotAuthorizedException || t instanceof AuthenticationFailedException || m.contains("not delivered on time");
@@ -886,7 +896,10 @@ jobs:
                               }
                               retriedAuth = false;
                               afterConnect = null;
-                              showSpotifyError(t);
+                              // הודעת שגיאה רק כשלחצת על משהו של ספוטיפיי, לא בחיבור האוטומטי בפתיחת האפליקציה
+                              if (userAsked || !silentConnect) showSpotifyError(t);
+                              else setSpStatus("לא מחובר · לחץ ↻");
+                              silentConnect = false;
                           });
                       }
                   });
@@ -1810,7 +1823,7 @@ jobs:
 
               /** המלצת לבוש קצרה לפי הטמפרטורה המורגשת, סיכוי לגשם ורוח */
               static String clothing(Noon n, boolean longForm) {
-                  double f = n.feels;
+                  double f = Math.max(n.feels, n.temp - 1); // לא נותנים לרוח לבד להפוך יום של 13° ל"קפוא"
                   String base;
                   if (f >= 30) base = longForm ? "חם מאוד: חולצה קצרה ומכנסיים קצרים מבד נושם, כובע ומים" : "קצר וקליל, כובע ומים";
                   else if (f >= 25) base = longForm ? "חם: חולצה קצרה ומכנסיים קלים" : "חולצה קצרה ומכנס קל";
