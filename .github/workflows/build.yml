@@ -347,6 +347,7 @@ jobs:
                   }
                   setContentView(buildUi());
                   applyStation(false);
+                  if (prefs.getBoolean("src_spotify", false) && !clientId().isEmpty()) showSpotifySource(false);
               }
 
               @Override
@@ -506,14 +507,14 @@ jobs:
                   controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
                   controls.setGravity(Gravity.CENTER);
                   SkipButton prev = new SkipButton(this, -1);
-                  prev.setContentDescription("התחנה הקודמת");
-                  prev.setOnClickListener(v -> select((selected + 1) % 2));
+                  prev.setContentDescription("הקודם: תחנה ברדיו, שיר בספוטיפיי");
+                  prev.setOnClickListener(v -> onPrev());
                   SkipButton next = new SkipButton(this, 1);
-                  next.setContentDescription("התחנה הבאה");
-                  next.setOnClickListener(v -> select((selected + 1) % 2));
+                  next.setContentDescription("הבא: תחנה ברדיו, שיר בספוטיפיי");
+                  next.setOnClickListener(v -> onNext());
                   playBtn = new PlayButton(this);
                   playBtn.setContentDescription("הפעל או עצור");
-                  playBtn.setOnClickListener(v -> togglePlay());
+                  playBtn.setOnClickListener(v -> onMainPlay());
                   controls.addView(prev, new LinearLayout.LayoutParams(dp(52), dp(52)));
                   LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(84), dp(84));
                   plp.leftMargin = dp(30);
@@ -548,7 +549,14 @@ jobs:
                       tx.addView(s);
                       chipSubs[i] = s;
                       chip.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
-                      chip.setOnClickListener(v -> { if (idx != selected) select(idx); else togglePlay(); });
+                      chip.setOnClickListener(v -> {
+                          if (idx == selected && !spotifySource) { togglePlay(); return; }
+                          selected = idx;
+                          prefs.edit().putInt("selected", idx).apply();
+                          spotifySource = false;
+                          applyStation(true);
+                          play(idx);
+                      });
                       chip.setOnLongClickListener(v -> { editUrl(idx); return true; });
                       LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
                       if (i == 0) clp.setMarginEnd(dp(10));
@@ -938,6 +946,7 @@ jobs:
               private void playUri(String uri, String label, boolean mix) {
                   ensureSpotify(() -> {
                       stopRadioForSpotify();
+                      showSpotifySource(true);
                       mixMode = mix;
                       expectTrackChange = true;
                       spotify.getPlayerApi().setShuffle(true);
@@ -972,20 +981,25 @@ jobs:
                       if (expectTrackChange) expectTrackChange = false;
                       else if (mixMode && natural && !ps.isPaused) { nextMixArtist(); return; }
                   }
-                  if (t == null) { miniBar.setVisibility(View.GONE); return; }
-                  if (miniBar.getVisibility() != View.VISIBLE) {
-                      miniBar.setAlpha(0f);
-                      miniBar.setVisibility(View.VISIBLE);
-                      miniBar.animate().alpha(1f).setDuration(250).start();
+                  miniBar.setVisibility(View.GONE); // הפקדים הראשיים שולטים עכשיו גם בספוטיפיי
+                  if (t == null) { refresh(); return; }
+                  spTitle = t.name == null ? "" : t.name;
+                  spArtist = (mixMode ? "מיקס זמרים · " : "") + (t.artist != null && t.artist.name != null ? t.artist.name : "");
+                  // ספוטיפיי התחיל לנגן מבחוץ והרדיו שקט: עוברים למצב ספוטיפיי
+                  if (!ps.isPaused && !spotifySource && !isRunning()) { showSpotifySource(true); }
+                  if (spotifySource) {
+                      nameView.setText(spTitle);
+                      subView.setText(spArtist);
                   }
-                  miniTitle.setText(t.name);
-                  miniArtist.setText((mixMode ? "מיקס זמרים · " : "") + (t.artist != null ? t.artist.name : ""));
-                  miniPlay.setMode(ps.isPaused ? PlayButton.PLAY : PlayButton.PAUSE);
                   if (t.imageUri != null && t.imageUri.raw != null && !t.imageUri.raw.equals(lastCoverUri) && spOk()) {
                       lastCoverUri = t.imageUri.raw;
-                      spotify.getImagesApi().getImage(t.imageUri, Image.Dimension.THUMBNAIL)
-                              .setResultCallback(b -> runOnUiThread(() -> miniCover.setImageBitmap(b)));
+                      spotify.getImagesApi().getImage(t.imageUri, Image.Dimension.LARGE)
+                              .setResultCallback(b -> runOnUiThread(() -> {
+                                  spCover = circleCrop(b);
+                                  if (spotifySource) artView.set(spCover, SPOTIFY_GREEN);
+                              }));
                   }
+                  refresh();
               }
 
               // ---------- 10 הפלייליסטים האחרונים ----------
@@ -1311,8 +1325,80 @@ jobs:
                           && controller.getPlaybackState() != Player.STATE_ENDED;
               }
 
+              // ---------- פקדים מאוחדים: רדיו או ספוטיפיי, לפי מה שנבחר אחרון ----------
+              private boolean spotifySource;
+              private Bitmap spCover;
+              private String spTitle = "", spArtist = "";
+
+              private void onMainPlay() {
+                  if (!spotifySource) { togglePlay(); return; }
+                  if (!spOk()) { ensureSpotify(this::onMainPlay); return; }
+                  if (spState == null || spState.track == null) {
+                      Toast.makeText(this, "בחר פלייליסט מהשורה למטה", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  if (spState.isPaused) { stopRadioForSpotify(); spotify.getPlayerApi().resume(); }
+                  else spotify.getPlayerApi().pause();
+              }
+
+              private void onPrev() {
+                  if (!spotifySource) { select((selected + 1) % 2); return; }
+                  if (!spOk()) { ensureSpotify(null); return; }
+                  expectTrackChange = true; // במיקס: אחורה נשאר באותו זמר
+                  spotify.getPlayerApi().skipPrevious();
+              }
+
+              private void onNext() {
+                  if (!spotifySource) { select((selected + 1) % 2); return; }
+                  if (!spOk()) { ensureSpotify(null); return; }
+                  if (mixMode) nextMixArtist(); else spotify.getPlayerApi().skipNext();
+              }
+
+              /** מעבר למצב ספוטיפיי: העיגול הגדול מציג את עטיפת השיר והפקדים שולטים בפלייליסט */
+              private void showSpotifySource(boolean animate) {
+                  boolean changed = !spotifySource;
+                  spotifySource = true;
+                  prefs.edit().putBoolean("src_spotify", true).apply();
+                  if (changed && animate) {
+                      int from = bgAccent == 0 ? SPOTIFY_GREEN : bgAccent;
+                      ValueAnimator a = ValueAnimator.ofObject(new ArgbEvaluator(), from, SPOTIFY_GREEN);
+                      a.setDuration(450);
+                      a.addUpdateListener(an -> paintBg((int) an.getAnimatedValue()));
+                      a.start();
+                      artView.setAlpha(0f);
+                      artView.animate().alpha(1f).setDuration(380).start();
+                  } else paintBg(SPOTIFY_GREEN);
+                  bgAccent = SPOTIFY_GREEN;
+                  artView.set(spCover != null ? spCover : spotifyPlaceholder(), SPOTIFY_GREEN);
+                  playBtn.setAccent(SPOTIFY_GREEN);
+                  eqView.setAccent(SPOTIFY_GREEN);
+                  nameView.setText(spTitle.isEmpty() ? "ספוטיפיי" : spTitle);
+                  subView.setText(spArtist.isEmpty() ? "בחר פלייליסט מהשורה למטה" : spArtist);
+                  refresh();
+              }
+
+              private Bitmap spPlaceholder;
+              private Bitmap spotifyPlaceholder() {
+                  if (spPlaceholder == null) spPlaceholder = circleCrop(makeBadgePlain(0xFF1ED760, 0xFF0E5C2E, "♪"));
+                  return spPlaceholder;
+              }
+
+              static Bitmap circleCrop(Bitmap src) {
+                  int size = Math.min(src.getWidth(), src.getHeight());
+                  Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                  Canvas c = new Canvas(out);
+                  Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                  c.drawCircle(size / 2f, size / 2f, size / 2f, p);
+                  p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
+                  int dx = (src.getWidth() - size) / 2, dy = (src.getHeight() - size) / 2;
+                  c.drawBitmap(src, -dx, -dy, p);
+                  return out;
+              }
+
               private void select(int i) {
                   boolean wasRunning = isRunning();
+                  spotifySource = false;
+                  prefs.edit().putBoolean("src_spotify", false).apply();
                   selected = i;
                   prefs.edit().putInt("selected", i).apply();
                   applyStation(true);
@@ -1327,6 +1413,8 @@ jobs:
 
               private void play(int i) {
                   if (controller == null) return;
+                  if (spotifySource) { spotifySource = false; applyStation(true); }
+                  prefs.edit().putBoolean("src_spotify", false).apply();
                   if (spOk() && spState != null && !spState.isPaused) { mixMode = false; spotify.getPlayerApi().pause(); }
                   String url = urlFor(i);
                   MediaItem.Builder b = new MediaItem.Builder()
@@ -1347,6 +1435,8 @@ jobs:
 
               private void refresh() {
                   if (playBtn == null) return;
+                  if (spotifySource && isRunning()) { spotifySource = false; applyStation(false); return; }
+                  if (spotifySource) { refreshSpotifySource(); return; }
                   String cur = currentId();
                   boolean onSel = IDS[selected].equals(cur);
                   int state = controller == null ? Player.STATE_IDLE : controller.getPlaybackState();
@@ -1383,6 +1473,27 @@ jobs:
                   } else {
                       sleepView.setVisibility(View.GONE);
                   }
+              }
+
+              private void refreshSpotifySource() {
+                  boolean connected = spOk();
+                  boolean hasTrack = spState != null && spState.track != null;
+                  boolean paused = !hasTrack || spState.isPaused;
+                  playBtn.setMode(paused ? PlayButton.PLAY : PlayButton.PAUSE);
+                  artView.setPlaying(!paused);
+                  eqView.setPlaying(!paused);
+                  eqView.setVisibility(paused ? View.GONE : View.VISIBLE);
+                  liveBadge.animate().alpha(0f).setDuration(250).start();
+                  if (!connected) { statusView.setText(spConnecting ? "ספוטיפיי · מתחבר…" : "ספוטיפיי · לא מחובר"); statusView.setTextColor(MUTED); }
+                  else if (!hasTrack) { statusView.setText("ספוטיפיי · בחר מה לשמוע"); statusView.setTextColor(MUTED); }
+                  else if (paused) { statusView.setText("ספוטיפיי · מושהה"); statusView.setTextColor(MUTED); }
+                  else { statusView.setText(mixMode ? "ספוטיפיי · מיקס זמרים" : "ספוטיפיי · מנגן עכשיו"); statusView.setTextColor(SPOTIFY_GREEN); }
+                  for (int i = 0; i < 2; i++) {
+                      chips[i].setBackground(metalCard(18, 0x24FFFFFF, 1f));
+                      chipSubs[i].setText(SUBS[i]);
+                      chipSubs[i].setTextColor(MUTED);
+                  }
+                  sleepView.setVisibility(View.GONE);
               }
 
               // ---------- תפריט ----------
