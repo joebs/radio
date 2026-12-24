@@ -466,65 +466,6 @@ jobs:
                   wlp.bottomMargin = dp(6);
                   col.addView(buildWeatherStrip(), wlp);
 
-                  // --- עטיפת התחנה ---
-                  artView = new ArtView(this);
-                  artView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f)); // ממלא את כל המקום שנשאר, ומצטייר כעיגול במרכז
-                  artView.setContentDescription("לחיצה ארוכה לעדכון קישור השידור");
-                  artView.setOnLongClickListener(v -> { editUrl(selected); return true; });
-                  col.addView(artView);
-
-                  col.addView(space(dp(6), 0f));
-
-                  nameView = text("", 26, TEXT, "sans-serif", Typeface.BOLD);
-                  nameView.setGravity(Gravity.CENTER);
-                  col.addView(nameView);
-                  col.addView(space(dp(4), 0f));
-                  subView = text("", 15, MUTED, "sans-serif", Typeface.NORMAL);
-                  subView.setGravity(Gravity.CENTER);
-                  col.addView(subView);
-                  col.addView(space(dp(8), 0f));
-
-                  LinearLayout statusRow = new LinearLayout(this);
-                  statusRow.setGravity(Gravity.CENTER);
-                  eqView = new EqView(this);
-                  LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(dp(22), dp(16));
-                  elp.setMarginEnd(dp(8));
-                  statusRow.addView(eqView, elp);
-                  statusView = text("", 14, MUTED, "sans-serif-medium", Typeface.NORMAL);
-                  statusRow.addView(statusView);
-                  col.addView(statusRow);
-
-                  sleepView = text("", 13, MUTED, "sans-serif", Typeface.NORMAL);
-                  sleepView.setGravity(Gravity.CENTER);
-                  sleepView.setPadding(0, dp(8), 0, 0);
-                  sleepView.setVisibility(View.GONE);
-                  col.addView(sleepView);
-
-                  col.addView(space(dp(14), 0f));
-
-                  // --- כפתורי שליטה ---
-                  LinearLayout controls = new LinearLayout(this);
-                  controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                  controls.setGravity(Gravity.CENTER);
-                  SkipButton prev = new SkipButton(this, -1);
-                  prev.setContentDescription("הקודם: תחנה ברדיו, שיר בספוטיפיי");
-                  prev.setOnClickListener(v -> onPrev());
-                  SkipButton next = new SkipButton(this, 1);
-                  next.setContentDescription("הבא: תחנה ברדיו, שיר בספוטיפיי");
-                  next.setOnClickListener(v -> onNext());
-                  playBtn = new PlayButton(this);
-                  playBtn.setContentDescription("הפעל או עצור");
-                  playBtn.setOnClickListener(v -> onMainPlay());
-                  controls.addView(prev, new LinearLayout.LayoutParams(dp(52), dp(52)));
-                  LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(84), dp(84));
-                  plp.leftMargin = dp(30);
-                  plp.rightMargin = dp(30);
-                  controls.addView(playBtn, plp);
-                  controls.addView(next, new LinearLayout.LayoutParams(dp(52), dp(52)));
-                  col.addView(controls);
-
-                  col.addView(space(dp(16), 0f));
-
                   // --- בחירת תחנה ---
                   LinearLayout stations = new LinearLayout(this);
                   stations.setOrientation(LinearLayout.HORIZONTAL);
@@ -565,6 +506,73 @@ jobs:
                   }
                   col.addView(stations, new LinearLayout.LayoutParams(-1, -2));
 
+                  col.addView(space(dp(12), 1f));
+
+
+
+                  // --- מה מתנגן עכשיו ---
+                  LinearLayout now = new LinearLayout(this);
+                  now.setOrientation(LinearLayout.HORIZONTAL);
+                  now.setGravity(Gravity.CENTER_VERTICAL);
+                  artView = new ArtView(this);
+                  artView.setContentDescription("לחיצה ארוכה לעדכון קישור השידור");
+                  artView.setOnLongClickListener(v -> { if (!spotifySource) editUrl(selected); return true; });
+                  now.addView(artView, new LinearLayout.LayoutParams(dp(84), dp(84)));
+                  LinearLayout nowText = new LinearLayout(this);
+                  nowText.setOrientation(LinearLayout.VERTICAL);
+                  nowText.setPaddingRelative(dp(12), 0, 0, 0);
+                  nameView = text("", 22, TEXT, "sans-serif", Typeface.BOLD);
+                  nameView.setSingleLine(true);
+                  nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  nowText.addView(nameView);
+                  subView = text("", 14, MUTED, "sans-serif", Typeface.NORMAL);
+                  subView.setSingleLine(true);
+                  subView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  subView.setPadding(0, dp(5), 0, 0);
+                  nowText.addView(subView);
+                  LinearLayout statusRow = new LinearLayout(this);
+                  statusRow.setGravity(Gravity.CENTER_VERTICAL);
+                  statusRow.setPadding(0, dp(7), 0, 0);
+                  eqView = new EqView(this);
+                  LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(dp(18), dp(13));
+                  elp.setMarginEnd(dp(7));
+                  statusRow.addView(eqView, elp);
+                  statusView = text("", 13, MUTED, "sans-serif-medium", Typeface.NORMAL);
+                  statusView.setSingleLine(true);
+                  statusRow.addView(statusView);
+                  nowText.addView(statusRow);
+                  sleepView = text("", 12, MUTED, "sans-serif", Typeface.NORMAL);
+                  sleepView.setPadding(0, dp(5), 0, 0);
+                  sleepView.setVisibility(View.GONE);
+                  nowText.addView(sleepView);
+                  now.addView(nowText, new LinearLayout.LayoutParams(0, -2, 1f));
+                  col.addView(now, new LinearLayout.LayoutParams(-1, -2));
+
+                  col.addView(space(dp(16), 0f));
+
+                  // --- כפתורי שליטה: הקודם · הפעל/עצור · הבא ---
+                  LinearLayout controls = new LinearLayout(this);
+                  controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  controls.setGravity(Gravity.CENTER);
+                  SkipButton prev = new SkipButton(this, -1);
+                  prev.setContentDescription("הקודם: תחנה ברדיו, שיר בספוטיפיי");
+                  prev.setOnClickListener(v -> onPrev());
+                  SkipButton next = new SkipButton(this, 1);
+                  next.setContentDescription("הבא: תחנה ברדיו, שיר בספוטיפיי");
+                  next.setOnClickListener(v -> onNext());
+                  playBtn = new PlayButton(this);
+                  playBtn.setContentDescription("הפעל או עצור");
+                  playBtn.setOnClickListener(v -> onMainPlay());
+                  controls.addView(prev, new LinearLayout.LayoutParams(dp(62), dp(62)));
+                  LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(108), dp(108));
+                  plp.leftMargin = dp(34);
+                  plp.rightMargin = dp(34);
+                  controls.addView(playBtn, plp);
+                  controls.addView(next, new LinearLayout.LayoutParams(dp(62), dp(62)));
+                  col.addView(controls);
+
+                  col.addView(space(dp(12), 1f));
+
                   // --- ספוטיפיי ---
                   buildSpotifySection(col);
                   return root;
@@ -602,6 +610,8 @@ jobs:
 
               private LinearLayout setupCard, tilesRow, miniBar;
               private TextView spStatus, miniTitle, miniArtist, mixSub;
+              private final View[] fixedTiles = new View[2];
+              static final int GRID_COLS = 4;
               private ImageView miniCover;
               private PlayButton miniPlay;
 
@@ -671,22 +681,18 @@ jobs:
                   col.addView(setupCard, sclp);
 
                   // שורת אריחים
-                  android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
-                  hs.setHorizontalScrollBarEnabled(false);
-                  hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
-                  tilesRow = new LinearLayout(this);
-                  tilesRow.setOrientation(LinearLayout.HORIZONTAL);
-                  hs.addView(tilesRow);
-                  col.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+                  tilesRow = new LinearLayout(this); // רשת: 4 עמודות, כל האריחים גלויים בבת אחת
+                  tilesRow.setOrientation(LinearLayout.VERTICAL);
+                  col.addView(tilesRow, new LinearLayout.LayoutParams(-1, -2));
 
                   View taverna = makeTile("טברנה יוונית", "קלאסיקות יווניות", makeBadge(0xFF2F7FD6, 0xFF0B3C82, "Ελ"), null);
                   taverna.setOnClickListener(v -> { bounce(v); playUri(prefs.getString("taverna_uri", TAVERNA_DEFAULT), "טברנה יוונית", false); });
                   taverna.setOnLongClickListener(v -> { editTavernaLink(); return true; });
-                  tilesRow.addView(taverna);
+                  fixedTiles[0] = taverna;
                   View mix = makeTile("מיקס זמרים", "עומר · אושר · אייל · אודיה · בן", makeBadge(0xFFE65A8C, 0xFF7B2C8F, "MIX"), null);
                   mixSub = (TextView) mix.getTag();
                   mix.setOnClickListener(v -> { bounce(v); playMix(); });
-                  tilesRow.addView(mix);
+                  fixedTiles[1] = mix;
                   renderRecent();
 
                   // נגן מוקטן
@@ -762,27 +768,25 @@ jobs:
               private LinearLayout makeTile(String title, String sub, Bitmap placeholder, ImageView[] coverOut) {
                   LinearLayout t = new LinearLayout(this);
                   t.setOrientation(LinearLayout.VERTICAL);
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(86), -2);
-                  lp.setMarginEnd(dp(12));
-                  t.setLayoutParams(lp);
-                  ImageView cover = new ImageView(this);
+                  ImageView cover = new SquareImageView(this);
                   cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
                   GradientDrawable cg = new GradientDrawable();
-                  cg.setCornerRadius(dp(16));
+                  cg.setCornerRadius(dp(14));
                   cg.setColor(0x1AFFFFFF);
                   cover.setBackground(cg);
                   cover.setClipToOutline(true);
                   cover.setImageBitmap(placeholder);
-                  t.addView(cover, new LinearLayout.LayoutParams(dp(86), dp(86)));
-                  TextView n = text(title, 12, TEXT, "sans-serif-medium", Typeface.NORMAL);
+                  t.addView(cover, new LinearLayout.LayoutParams(-1, -2));
+                  TextView n = text(title, 11.5f, TEXT, "sans-serif-medium", Typeface.NORMAL);
                   n.setSingleLine(true);
                   n.setEllipsize(android.text.TextUtils.TruncateAt.END);
                   n.setPadding(dp(2), dp(6), dp(2), 0);
                   t.addView(n);
-                  TextView s = text(sub, 11, MUTED, "sans-serif", Typeface.NORMAL);
+                  TextView s = text(sub, 10.5f, MUTED, "sans-serif", Typeface.NORMAL);
                   s.setSingleLine(true);
                   s.setEllipsize(android.text.TextUtils.TruncateAt.END);
                   s.setPadding(dp(2), dp(4), dp(2), 0);
+                  s.setVisibility(View.GONE); // ברשת מציגים רק שם, כדי שכל האריחים ייכנסו במסך
                   t.addView(s);
                   t.setTag(s);
                   if (coverOut != null) coverOut[0] = cover;
@@ -1051,7 +1055,9 @@ jobs:
 
               private void renderRecent() {
                   if (tilesRow == null) return;
-                  while (tilesRow.getChildCount() > 2) tilesRow.removeViewAt(2);
+                  java.util.List<View> all = new java.util.ArrayList<>();
+                  all.add(fixedTiles[0]);
+                  all.add(fixedTiles[1]);
                   org.json.JSONArray arr;
                   try { arr = new org.json.JSONArray(prefs.getString("sp_recent", "[]")); } catch (Exception e) { arr = new org.json.JSONArray(); }
                   int[][] palette = {{0xFF3F7DFF, 0xFF1B2F66}, {0xFFF2A03D, 0xFF7A3E0B}, {0xFF22B07D, 0xFF0B4A35}, {0xFFB46CFF, 0xFF432070}, {0xFFE5484D, 0xFF6B1418}};
@@ -1067,13 +1073,41 @@ jobs:
                       ImageView[] cov = new ImageView[1];
                       LinearLayout tile = makeTile(title, sub.isEmpty() ? "פלייליסט" : sub, makeBadgePlain(pc[0], pc[1], mark), cov);
                       tile.setOnClickListener(v -> { bounce(v); playUri(uri, title, false); });
-                      tilesRow.addView(tile);
+                      all.add(tile);
                       if (spOk() && !img.isEmpty()) {
                           final ImageView target = cov[0];
                           spotify.getImagesApi().getImage(new ImageUri(img), Image.Dimension.SMALL)
                                   .setResultCallback(b -> runOnUiThread(() -> target.setImageBitmap(b)));
                       }
                   }
+                  layoutGrid(all);
+              }
+
+              /** מסדר את האריחים ברשת של 4 עמודות. משבצות ריקות בשורה האחרונה נשמרות כדי שהיישור לא יזוז. */
+              private void layoutGrid(java.util.List<View> tiles) {
+                  tilesRow.removeAllViews();
+                  int count = Math.min(tiles.size(), 12);
+                  for (int r = 0; r * GRID_COLS < count; r++) {
+                      LinearLayout row = new LinearLayout(this);
+                      row.setOrientation(LinearLayout.HORIZONTAL);
+                      for (int c = 0; c < GRID_COLS; c++) {
+                          int k = r * GRID_COLS + c;
+                          View v = k < count ? tiles.get(k) : new View(this);
+                          if (v.getParent() != null) ((android.view.ViewGroup) v.getParent()).removeView(v);
+                          LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                          if (c < GRID_COLS - 1) lp.setMarginEnd(dp(10));
+                          row.addView(v, lp);
+                      }
+                      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+                      if (r > 0) rlp.topMargin = dp(8);
+                      tilesRow.addView(row, rlp);
+                  }
+              }
+
+              /** תמונה ריבועית: הגובה שווה לרוחב העמודה */
+              static class SquareImageView extends ImageView {
+                  SquareImageView(Context c) { super(c); }
+                  @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); }
               }
 
               // ---------- הגדרת החיבור ----------
